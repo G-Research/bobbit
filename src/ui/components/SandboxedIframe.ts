@@ -44,6 +44,17 @@ function escapeScriptContent(code: string): string {
 	return code.replace(/<\/script/gi, "<\\/script");
 }
 
+/** True only for URLs that resolve (as window.open would resolve them) to http: or https:. */
+function isWebUrl(url: unknown): boolean {
+	if (typeof url !== "string") return false;
+	try {
+		const { protocol } = new URL(url, document.baseURI);
+		return protocol === "http:" || protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
 /** Encode text for insertion into an HTML document as text, never as markup. */
 function escapeErrorText(text: string): string {
 	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -154,14 +165,14 @@ export class SandboxIframe extends LitElement {
 
 		// Listen for open-external-url messages from iframe
 		const externalUrlHandler = (e: MessageEvent) => {
-			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow) {
+			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow && isWebUrl(e.data.url)) {
 				// Use chrome.tabs API to open in new tab
 				const chromeAPI = (globalThis as any).chrome;
 				if (chromeAPI?.tabs) {
 					chromeAPI.tabs.create({ url: e.data.url });
 				} else {
 					// Fallback for non-extension context
-					window.open(e.data.url, "_blank");
+					window.open(e.data.url, "_blank", "noopener");
 				}
 			}
 		};
@@ -225,9 +236,9 @@ export class SandboxIframe extends LitElement {
 
 		// Listen for open-external-url messages from iframe
 		const externalUrlHandler = (e: MessageEvent) => {
-			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow) {
+			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow && isWebUrl(e.data.url)) {
 				// Fallback for non-extension context
-				window.open(e.data.url, "_blank");
+				window.open(e.data.url, "_blank", "noopener");
 			}
 		};
 		window.addEventListener("message", externalUrlHandler);
