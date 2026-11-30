@@ -44,6 +44,11 @@ function escapeScriptContent(code: string): string {
 	return code.replace(/<\/script/gi, "<\\/script");
 }
 
+/** Encode text for insertion into an HTML document as text, never as markup. */
+function escapeErrorText(text: string): string {
+	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 @customElement("sandbox-iframe")
 export class SandboxIframe extends LitElement {
 	private iframe?: HTMLIFrameElement;
@@ -108,12 +113,13 @@ export class SandboxIframe extends LitElement {
 			// Show error in iframe instead of crashing
 			this.iframe?.remove();
 			this.iframe = document.createElement("iframe");
+			this.iframe.setAttribute("sandbox", "");
 			this.iframe.style.cssText = "width: 100%; height: 100%; border: none;";
 			this.iframe.srcdoc = `
 				<html>
 				<body style="font-family: monospace; padding: 20px; background: #fff; color: #000;">
 					<h3 style="color: #c00;">HTML Validation Error</h3>
-					<pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap;">${validationError}</pre>
+					<pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap;">${escapeErrorText(validationError)}</pre>
 				</body>
 				</html>
 			`;
