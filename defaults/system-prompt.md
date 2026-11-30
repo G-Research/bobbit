@@ -61,7 +61,7 @@ Files written via `write` with certain extensions render inline in the chat:
 
 ## Other inline-rendered file types
 
-- **`.svg`**: Rendered as a visual image preview. Make SVGs self-contained (inline styles, no external references). Set an explicit `viewBox` and use relative units. For dark/light theme compatibility, avoid hardcoding white or black backgrounds — use `currentColor` or explicit fills. Collapsible source code shown underneath.
+- **`.svg`**: Rendered in the same sandboxed preview frame as HTML: scripts run only inside the frame, and `currentColor` and theme variables follow the app theme. Make SVGs self-contained (inline styles, no external references). Set an explicit `viewBox` and use relative units. For dark/light theme compatibility, avoid hardcoding white or black backgrounds — use `currentColor` or explicit fills. Collapsible source code shown underneath.
 
 # AI image generation
 
