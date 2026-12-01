@@ -1,6 +1,6 @@
 import { html, LitElement } from "lit";
 import { property, state } from "lit/decorators.js";
-import { Marked, type Tokens } from "marked";
+import { Marked, Renderer, type Tokens } from "marked";
 import { createTextAnnotator, type TextAnnotator } from "@recogito/text-annotator";
 import "@recogito/text-annotator/text-annotator.css";
 import {
@@ -53,13 +53,55 @@ function _escapeRawHtml(text: string): string {
 // tokens are escaped at the renderer boundary, after CommonMark has identified
 // every code form, so code content is escaped exactly once by Marked's default
 // code renderers while HTML outside code remains inert.
+// A remote image is shown as a link, so it is only fetched when the user opens
+// it (the same rule as <markdown-block>, kept here so the review pane does not
+// load that renderer's lazy chunk).
+let reviewLinkDepth = 0;
+
 const reviewMarkdown = new Marked({
   renderer: {
     html(token: Tokens.HTML | Tokens.Tag): string {
       return _escapeRawHtml(token.text);
     },
+    link(this: Renderer, token: Tokens.Link): string {
+      reviewLinkDepth++;
+      try {
+        return Renderer.prototype.link.call(this, token);
+      } finally {
+        reviewLinkDepth--;
+      }
+    },
+    image(this: Renderer, token: Tokens.Image): string | false {
+      if (!_isRemoteReviewImage(token.href)) return false;
+      const text = token.text || token.href;
+      // Inside a link, show only the text so the outer link stays the one that is opened.
+      if (reviewLinkDepth > 0) return _escapeRawHtml(text);
+      return this.link({
+        type: "link",
+        raw: token.raw,
+        href: token.href,
+        title: token.title ?? null,
+        text,
+        tokens: [{ type: "text", raw: text, text }],
+      });
+    },
   },
 });
+
+function _decodeHtmlCharacterReferences(value: string): string {
+  const textarea = document.createElement("textarea");
+  textarea.innerHTML = value;
+  return textarea.value;
+}
+
+function _isRemoteReviewImage(href: string): boolean {
+  const normalized = _normalizeUrlForSafety(_decodeHtmlCharacterReferences(href));
+  if (/^data:/i.test(normalized)) return false;
+  if (/^https?:/i.test(normalized)) return true;
+  if (/^[a-z][a-z\d+.-]*:/i.test(normalized)) return false;
+  // `//host`, `\\host` and `/\host` are resolved by the browser to another host.
+  return /^[\/\\]{2}/.test(normalized);
+}
 
 function _normalizeUrlForSafety(value: string): string {
   return value.trim().replace(/[\u0000-\u001F\u007F\s]+/g, "");

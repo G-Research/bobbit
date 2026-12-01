@@ -134,20 +134,41 @@ function createRenderer(shouldEscapeHtml: boolean, sessionId: string): Renderer 
 	const originalLink = renderer.link.bind(renderer);
 	const originalImage = renderer.image.bind(renderer);
 	const originalTable = renderer.table.bind(renderer);
+	// How many links are being rendered around the current token; a link cannot hold another link.
+	let linkDepth = 0;
 
 	renderer.link = function (token: Tokens.Link) {
-		const href = sanitizeLinkHref(token.href);
-		if (href === null) return escapeHtml(token.text);
+		linkDepth++;
+		try {
+			const href = sanitizeLinkHref(token.href);
+			if (href === null) return escapeHtml(token.text);
 
-		const link = originalLink({ ...token, href }) as string;
-		return link.replace("<a ", '<a target="_blank" rel="noopener noreferrer" ');
+			const link = originalLink({ ...token, href }) as string;
+			return link.replace("<a ", '<a target="_blank" rel="noopener noreferrer" ');
+		} finally {
+			linkDepth--;
+		}
 	};
 
 	renderer.image = function (token: Tokens.Image) {
 		const source = resolveMarkdownImageSource(token.href, sessionId);
 		if (!source) return escapeHtml(token.text);
 		if (source.kind === "remote") {
-			return originalImage({ ...token, href: source.href }) as string;
+			if (/^data:/i.test(decodeHtmlCharacterReferences(source.href))) {
+				return originalImage({ ...token, href: source.href }) as string;
+			}
+			// A remote image is shown as a link so it is only fetched when the user opens it.
+			const text = token.text || source.href;
+			// Inside a link, show only the text so the outer link stays the one that is opened.
+			if (linkDepth > 0) return escapeHtml(text);
+			return renderer.link({
+				type: "link",
+				raw: token.raw,
+				href: source.href,
+				title: token.title,
+				text,
+				tokens: [{ type: "text", raw: text, text }],
+			}) as string;
 		}
 		const title = token.title ? ` title="${escapeAttribute(token.title)}"` : "";
 		return `<session-markdown-image session-id="${escapeAttribute(sessionId)}" image-path="${escapeAttribute(source.path)}" alt="${escapeAttribute(token.text)}"${title}></session-markdown-image>`;

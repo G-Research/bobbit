@@ -73,6 +73,7 @@
  *  GOAL_PROPOSAL_REV2                  → 2nd propose_goal (different title/spec)
  *  GOAL_PROPOSAL_OUTSIDE_CWD           → propose_goal with a cwd outside its project
  *  GOAL_PROPOSAL_FIXED_CWD             → corrected propose_goal with project-default cwd
+ *  GOAL_PROPOSAL_IMG:<url>             → propose_goal whose spec holds `![p](<url>)`
  *  GOAL_EDITABLE_EDIT                  → edit_proposal type:"goal" (Mode A repro)
  *  (See _decideToolAction / respondToPrompt for the full matcher table.)
  *
@@ -399,6 +400,27 @@ export class MockAgentCore {
 		const markdownLocalImageMatch = text.match(/MARKDOWN_LOCAL_IMAGE:(\S+)/);
 		if (markdownLocalImageMatch) {
 			return { text: `Local image follows:\n\n![Session local screenshot](${markdownLocalImageMatch[1]})` };
+		}
+
+		// An image inside a link: `[![badge](<imageUrl>)](<targetUrl>)`.
+		const markdownLinkedImageMatch = text.match(/MARKDOWN_LINKED_IMAGE:(\S+)\s+(\S+)/);
+		if (markdownLinkedImageMatch) {
+			return { text: `Linked image follows:\n\n[![badge](${markdownLinkedImageMatch[1]})](${markdownLinkedImageMatch[2]})` };
+		}
+
+		// A goal proposal whose spec holds a Markdown image. Must precede the
+		// generic goal_proposal matcher (it contains the "GOAL_PROPOSAL" substring).
+		const goalProposalImageMatch = text.match(/GOAL_PROPOSAL_IMG:(\S+)/);
+		if (goalProposalImageMatch) {
+			return {
+				tool: "propose_goal",
+				input: {
+					title: "Image Spec Goal",
+					workflow: "general",
+					spec: `Spec with an image follows.\n\n![p](${goalProposalImageMatch[1]})\n\nEnd of spec.`,
+				},
+				output: "Proposal submitted. Waiting for user response.",
+			};
 		}
 
 		const toolDeniedMatch = text.match(/TOOL_DENIED:(\S+)/);
