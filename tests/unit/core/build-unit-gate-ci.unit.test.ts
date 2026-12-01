@@ -135,7 +135,7 @@ describe("native CI qualification workflows", () => {
 
 	it("runs complete Browser and E2E suites for PRs and exact-head manual qualification", () => {
 		const jobs = readWorkflow<BuildUnitGateWorkflow>(BUILD_UNIT_GATE_WORKFLOW_PATH).jobs;
-		const expectedOs = ["ubuntu-latest", "windows-latest", "macos-latest"];
+		const expectedOs = ["ubuntu-24.04", "windows-latest", "macos-latest"];
 		const expectedCheckout = "actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd";
 		const expectedSetupNode = "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020";
 

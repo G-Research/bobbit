@@ -119,7 +119,7 @@ describe("packed-consumer offline install contract", () => {
 		const prewarmIndex = steps.findIndex(step => step.name === "Warm packed-consumer npm cache");
 		const gateIndex = steps.findIndex(step => step.name === "E2E gate");
 
-		assert.deepEqual(e2e.strategy.matrix.os, ["ubuntu-latest", "windows-latest", "macos-latest"]);
+		assert.deepEqual(e2e.strategy.matrix.os, ["ubuntu-24.04", "windows-latest", "macos-latest"]);
 		assert.ok(setupIndex >= 0, "E2E must configure Node and the npm cache");
 		assert.deepEqual(steps[setupIndex]?.with, { "node-version": "22.19.0", cache: "npm" });
 		assert.ok(installIndex > setupIndex, "npm ci must populate the restored cache after setup-node");
