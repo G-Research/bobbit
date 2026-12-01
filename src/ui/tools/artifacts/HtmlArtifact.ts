@@ -17,6 +17,7 @@ import { Button } from "@mariozechner/mini-lit/dist/Button.js";
 import { CopyButton } from "@mariozechner/mini-lit/dist/CopyButton.js";
 import { DownloadButton } from "@mariozechner/mini-lit/dist/DownloadButton.js";
 import { PreviewCodeToggle } from "@mariozechner/mini-lit/dist/PreviewCodeToggle.js";
+import { prepareInlineHtml } from "../renderers/prepare-inline-html.js";
 
 @customElement("html-artifact")
 export class HtmlArtifact extends ArtifactElement {
@@ -155,8 +156,9 @@ export class HtmlArtifact extends ArtifactElement {
 			modifiedHtml += "<script>if (window.complete) window.complete();</script>";
 		}
 
-		// Load content - this handles sandbox registration, consumer registration, and iframe creation
-		sandbox.loadContent(sandboxId, modifiedHtml, this.runtimeProviders, [consumer]);
+		// Artifact frames use the same bounded theme bridge as inline previews.
+		// SandboxedIframe owns the matching host registration for live updates.
+		sandbox.loadContent(sandboxId, prepareInlineHtml(modifiedHtml), this.runtimeProviders, [consumer]);
 	}
 
 	override get content(): string {

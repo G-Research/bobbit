@@ -10,10 +10,11 @@ __syncBeforeAll(() => __syncCE());
 // "noopener". Both load modes are covered: srcdoc (the web app) and the
 // sandbox URL mode (browser extension, falling back to window.open).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SandboxIframe } from "../../src/ui/components/SandboxedIframe.js";
+import { resolveWebUrl, type SandboxIframe } from "../../src/ui/components/SandboxedIframe.js";
 import "../../src/ui/components/SandboxedIframe.js";
 
-const NOT_OPENED = [
+const NOT_OPENED: unknown[] = [
+	{ baseVal: "https://example.invalid/svg-object-must-not-cross-host-message-boundary" },
 	"javascript:void 0",
 	"JavaScript:void 0",
 	" javascript:void 0",
@@ -79,6 +80,25 @@ function expectOnlyWebLinksOpened(sandboxId: string, source: Window): void {
 }
 
 describe("preview frame external links", () => {
+	it("resolves SVGAnimatedString links before applying the web-only policy", () => {
+		const base = "https://bobbit.invalid/session/";
+		expect(resolveWebUrl({ baseVal: "https://example.invalid/svg" }, base)).toBe("https://example.invalid/svg");
+		expect(resolveWebUrl({ baseVal: "relative.svg" }, base)).toBe("https://bobbit.invalid/session/relative.svg");
+		expect(resolveWebUrl("", base)).toBeUndefined();
+		expect(resolveWebUrl(" \t\n", base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: "" }, base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: " \t\n" }, base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: "javascript:void 0" }, base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: 7 }, base)).toBeUndefined();
+
+		const el = document.createElement("sandbox-iframe") as SandboxIframe;
+		document.body.appendChild(el);
+		el.loadContent("svg-animated-link", '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.invalid/">link</a></svg>');
+		const srcdoc = el.querySelector("iframe")?.srcdoc ?? "";
+		expect(srcdoc).toContain("baseVal");
+		expect(srcdoc).not.toContain("link.href.startsWith");
+	});
+
 	it("a srcdoc preview frame can open only web links, with noopener", () => {
 		const source = mountFrame("external-links-srcdoc");
 		expectOnlyWebLinksOpened("external-links-srcdoc", source);
