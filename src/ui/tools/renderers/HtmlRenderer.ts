@@ -1,7 +1,7 @@
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { html } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
-import { AppWindow } from "lucide";
+import { AppWindow, type IconNode } from "lucide";
 import { renderCollapsibleHeader, renderHeader, getToolState, isSkippedToolResult } from "../renderer-registry.js";
 import type { ToolRenderer, ToolRenderResult } from "../types.js";
 import { registerPreviewFrame } from "../../preview-frame-host.js";
@@ -10,6 +10,20 @@ import { prepareInlineHtml } from "./prepare-inline-html.js";
 interface HtmlWriteParams {
 	path: string;
 	content: string;
+}
+
+export interface HtmlRendererOptions {
+	/** Header label before the path. Default "HTML". */
+	label?: string;
+	/** Header icon. Default AppWindow. */
+	icon?: IconNode;
+	/** Language of the collapsible source view. Default "html". */
+	sourceLanguage?: string;
+	/** Turns the written content into the page shown in the frame; the source
+	 *  view still shows the content as written. Default: the content itself. */
+	toDocument?: (content: string) => string;
+	/** Frame height in px before the page reports its own. Default 300. */
+	initialFrameHeight?: number;
 }
 
 /**
@@ -23,6 +37,20 @@ interface HtmlWriteParams {
  * with debounced updates (every 1.5s) to avoid flicker.
  */
 export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
+	private readonly _label: string;
+	private readonly _icon: IconNode;
+	private readonly _sourceLanguage: string;
+	private readonly _toDocument: (content: string) => string;
+	private readonly _initialFrameHeight: number;
+
+	constructor(options: HtmlRendererOptions = {}) {
+		this._label = options.label ?? "HTML";
+		this._icon = options.icon ?? AppWindow;
+		this._sourceLanguage = options.sourceLanguage ?? "html";
+		this._toDocument = options.toDocument ?? ((content) => content);
+		this._initialFrameHeight = options.initialFrameHeight ?? 300;
+	}
+
 	// ── streaming-only state ──
 	private _iframe: HTMLIFrameElement | null = null;
 	private _debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -37,11 +65,12 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 	private _throttledCode = "";
 	private _codeThrottleTimer: ReturnType<typeof setTimeout> | null = null;
 
-	private _writeToIframe(content: string) {
+	private _writeToIframe(source: string) {
 		const iframe = this._iframe;
-		if (!iframe || content === this._lastAppliedContent) return;
+		if (!iframe || source === this._lastAppliedContent) return;
+		const content = this._toDocument(source);
 		iframe.srcdoc = prepareInlineHtml(content);
-		this._lastAppliedContent = content;
+		this._lastAppliedContent = source;
 	}
 
 	private readonly _streamingIframeRef = (element: Element | undefined) => {
@@ -119,7 +148,7 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 		isStreaming?: boolean,
 	): ToolRenderResult {
 		const state = getToolState(result, isStreaming);
-		const headerText = params?.path ? `HTML ${params.path}` : "HTML";
+		const headerText = params?.path ? `${this._label} ${params.path}` : this._label;
 
 		if (result?.isError) {
 			const output = result.content
@@ -129,7 +158,7 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 			return {
 				content: html`
 					<div class="space-y-3">
-						${renderHeader(state, AppWindow, headerText)}
+						${renderHeader(state, this._icon, headerText)}
 						<div class="text-sm ${isSkippedToolResult(result) ? 'text-amber-600 dark:text-amber-400' : 'text-destructive'}">${output}</div>
 					</div>
 				`,
@@ -147,7 +176,7 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 		);
 
 		if (!hasHtml) {
-			return { content: renderHeader(state, AppWindow, headerText), isCustom: false };
+			return { content: renderHeader(state, this._icon, headerText), isCustom: false };
 		}
 
 		const contentRef = createRef<HTMLDivElement>();
@@ -159,7 +188,7 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 		// so parent re-renders won't cause iframe reloads.
 		if (isComplete) {
 			this._resetStreamingState();
-			const preparedHtml = prepareInlineHtml(htmlContent);
+			const preparedHtml = prepareInlineHtml(this._toDocument(htmlContent));
 			let registeredIframe: HTMLIFrameElement | null = null;
 			let unregisterFrame: (() => void) | null = null;
 			const completedIframeRef = (element: Element | undefined) => {
@@ -173,18 +202,18 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 			return {
 				content: html`
 					<div>
-						${renderCollapsibleHeader(state, AppWindow, headerText, contentRef, chevronRef, false)}
+						${renderCollapsibleHeader(state, this._icon, headerText, contentRef, chevronRef, false)}
 						<div class="mt-3 rounded-lg border border-border overflow-hidden" style="position: relative;">
 							<iframe
 								${ref(completedIframeRef)}
 								.srcdoc=${preparedHtml}
 								sandbox="allow-scripts"
-								style="width: 100%; height: 300px; border: none; background: var(--background, Canvas);"
+								style="width: 100%; height: ${this._initialFrameHeight}px; border: none; background: var(--background, Canvas);"
 								title=${params?.path || "HTML preview"}
 							></iframe>
 						</div>
 						<div ${ref(contentRef)} class="max-h-0 overflow-hidden transition-all duration-300">
-							<code-block .code=${htmlContent} language="html"></code-block>
+							<code-block .code=${htmlContent} language=${this._sourceLanguage}></code-block>
 						</div>
 					</div>
 				`,
@@ -199,12 +228,12 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 		return {
 			content: html`
 				<div>
-					${renderCollapsibleHeader(state, AppWindow, headerText, contentRef, chevronRef, false)}
+					${renderCollapsibleHeader(state, this._icon, headerText, contentRef, chevronRef, false)}
 					<div class="mt-3 rounded-lg border border-border overflow-hidden" style="position: relative;">
 						<iframe
 							${ref(this._streamingIframeRef)}
 							sandbox="allow-scripts"
-							style="width: 100%; height: 300px; border: none; background: var(--background, Canvas);"
+							style="width: 100%; height: ${this._initialFrameHeight}px; border: none; background: var(--background, Canvas);"
 							title=${params?.path || "HTML preview"}
 						></iframe>
 						<div style="
@@ -228,7 +257,7 @@ export class HtmlRenderer implements ToolRenderer<HtmlWriteParams, any> {
 						</div>
 					</div>
 					<div ${ref(contentRef)} class="max-h-0 overflow-hidden transition-all duration-300">
-						<code-block .code=${this._getThrottledCode(htmlContent)} language="html"></code-block>
+						<code-block .code=${this._getThrottledCode(htmlContent)} language=${this._sourceLanguage}></code-block>
 					</div>
 				</div>
 			`,

@@ -44,6 +44,22 @@ function escapeScriptContent(code: string): string {
 	return code.replace(/<\/script/gi, "<\\/script");
 }
 
+/** True only for URLs that resolve (as window.open would resolve them) to http: or https:. */
+function isWebUrl(url: unknown): boolean {
+	if (typeof url !== "string") return false;
+	try {
+		const { protocol } = new URL(url, document.baseURI);
+		return protocol === "http:" || protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+/** Encode text for insertion into an HTML document as text, never as markup. */
+function escapeErrorText(text: string): string {
+	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 @customElement("sandbox-iframe")
 export class SandboxIframe extends LitElement {
 	private iframe?: HTMLIFrameElement;
@@ -108,12 +124,13 @@ export class SandboxIframe extends LitElement {
 			// Show error in iframe instead of crashing
 			this.iframe?.remove();
 			this.iframe = document.createElement("iframe");
+			this.iframe.setAttribute("sandbox", "");
 			this.iframe.style.cssText = "width: 100%; height: 100%; border: none;";
 			this.iframe.srcdoc = `
 				<html>
 				<body style="font-family: monospace; padding: 20px; background: #fff; color: #000;">
 					<h3 style="color: #c00;">HTML Validation Error</h3>
-					<pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap;">${validationError}</pre>
+					<pre style="background: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap;">${escapeErrorText(validationError)}</pre>
 				</body>
 				</html>
 			`;
@@ -148,14 +165,14 @@ export class SandboxIframe extends LitElement {
 
 		// Listen for open-external-url messages from iframe
 		const externalUrlHandler = (e: MessageEvent) => {
-			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow) {
+			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow && isWebUrl(e.data.url)) {
 				// Use chrome.tabs API to open in new tab
 				const chromeAPI = (globalThis as any).chrome;
 				if (chromeAPI?.tabs) {
 					chromeAPI.tabs.create({ url: e.data.url });
 				} else {
 					// Fallback for non-extension context
-					window.open(e.data.url, "_blank");
+					window.open(e.data.url, "_blank", "noopener");
 				}
 			}
 		};
@@ -219,9 +236,9 @@ export class SandboxIframe extends LitElement {
 
 		// Listen for open-external-url messages from iframe
 		const externalUrlHandler = (e: MessageEvent) => {
-			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow) {
+			if (e.data.type === "open-external-url" && e.source === this.iframe?.contentWindow && isWebUrl(e.data.url)) {
 				// Fallback for non-extension context
-				window.open(e.data.url, "_blank");
+				window.open(e.data.url, "_blank", "noopener");
 			}
 		};
 		window.addEventListener("message", externalUrlHandler);
