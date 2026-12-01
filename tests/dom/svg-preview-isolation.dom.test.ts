@@ -15,7 +15,9 @@ __syncBeforeAll(() => __syncCE());
 import { PropertySymbol } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
+import { PREVIEW_BRIDGE_VERSION } from "../../src/shared/preview-bridge-scripts.js";
 import { WriteRenderer } from "../../src/ui/tools/renderers/WriteRenderer.js";
+import { INLINE_HTML_THEME_BRIDGE_ATTRIBUTE } from "../../src/ui/tools/renderers/prepare-inline-html.js";
 import "../../src/ui/tools/artifacts/SvgArtifact.js";
 
 const MARK = "window.__svgPreviewMarker=1";
@@ -326,6 +328,7 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	document.body.innerHTML = "";
+	document.documentElement.style.removeProperty("--chart-1");
 	delete (window as any).__svgPreviewMarker;
 	delete happyDomWindow().__svgPreviewMarker;
 });
@@ -410,6 +413,30 @@ describe("SVG preview isolation", () => {
 	});
 
 	describe("SVG artifact", () => {
+		it("receives the initial theme and stays registered for live theme updates", async () => {
+			document.documentElement.style.setProperty("--chart-1", "artifact-theme-token");
+			const { container } = await mountArtifact(`<svg ${SVG_NS} data-svgp="1"><rect fill="var(--chart-1)"/></svg>`);
+			const iframe = container.querySelector("iframe")!;
+			const frameDocument = new DOMParser().parseFromString(iframe.srcdoc, "text/html");
+			expect(
+				frameDocument.querySelector(`script[${INLINE_HTML_THEME_BRIDGE_ATTRIBUTE}]`),
+				"SVG artifact theme: the child bridge is injected",
+			).not.toBeNull();
+
+			const postMessage = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+			window.dispatchEvent(new MessageEvent("message", {
+				source: iframe.contentWindow,
+				data: { type: "bobbit-preview-ready", version: PREVIEW_BRIDGE_VERSION },
+			}));
+			expect(postMessage, "SVG artifact theme: the registered frame receives the live theme").toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: "bobbit-preview-theme",
+					properties: expect.objectContaining({ "--chart-1": "artifact-theme-token" }),
+				}),
+				"*",
+			);
+		});
+
 		for (const payload of PAYLOADS) {
 			it(`shows ${payload.id} (${payload.name}) in the HTML artifact's sandboxed frame`, async () => {
 				const { container, el } = await mountArtifact(payload.source);

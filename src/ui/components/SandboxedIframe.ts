@@ -1,5 +1,6 @@
 import { LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { registerPreviewFrame } from "../preview-frame-host.js";
 import { ConsoleRuntimeProvider } from "./sandbox/ConsoleRuntimeProvider.js";
 import { RuntimeMessageBridge } from "./sandbox/RuntimeMessageBridge.js";
 import { type MessageConsumer, RUNTIME_MESSAGE_ROUTER } from "./sandbox/RuntimeMessageRouter.js";
@@ -44,15 +45,25 @@ function escapeScriptContent(code: string): string {
 	return code.replace(/<\/script/gi, "<\\/script");
 }
 
-/** True only for URLs that resolve (as window.open would resolve them) to http: or https:. */
-function isWebUrl(url: unknown): boolean {
-	if (typeof url !== "string") return false;
+/** Resolve string and SVGAnimatedString hrefs, accepting only web URLs. */
+export function resolveWebUrl(url: unknown, baseUrl: string): string | undefined {
+	const href = typeof url === "string"
+		? url
+		: url && typeof url === "object" && typeof (url as { baseVal?: unknown }).baseVal === "string"
+			? (url as { baseVal: string }).baseVal
+			: undefined;
+	if (href === undefined) return undefined;
 	try {
-		const { protocol } = new URL(url, document.baseURI);
-		return protocol === "http:" || protocol === "https:";
+		const resolved = new URL(href, baseUrl);
+		return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.href : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
+}
+
+/** Host messages accept strings only, and only when they resolve to http: or https:. */
+function isWebUrl(url: unknown): url is string {
+	return typeof url === "string" && resolveWebUrl(url, document.baseURI) !== undefined;
 }
 
 /** Encode text for insertion into an HTML document as text, never as markup. */
@@ -63,6 +74,12 @@ function escapeErrorText(text: string): string {
 @customElement("sandbox-iframe")
 export class SandboxIframe extends LitElement {
 	private iframe?: HTMLIFrameElement;
+	private unregisterPreviewFrame?: () => void;
+
+	private clearPreviewFrameRegistration(): void {
+		this.unregisterPreviewFrame?.();
+		this.unregisterPreviewFrame = undefined;
+	}
 
 	/**
 	 * Optional: Provide a function that returns the sandbox HTML URL.
@@ -84,6 +101,7 @@ export class SandboxIframe extends LitElement {
 		// Note: We don't unregister the sandbox here for loadContent() mode
 		// because the caller (HtmlArtifact) owns the sandbox lifecycle.
 		// For execute() mode, the sandbox is unregistered in the cleanup function.
+		this.clearPreviewFrameRegistration();
 		this.iframe?.remove();
 	}
 
@@ -100,6 +118,8 @@ export class SandboxIframe extends LitElement {
 		providers: SandboxRuntimeProvider[] = [],
 		consumers: MessageConsumer[] = [],
 	): void {
+		this.clearPreviewFrameRegistration();
+
 		// Unregister previous sandbox if exists
 		try {
 			RUNTIME_MESSAGE_ROUTER.unregisterSandbox(sandboxId);
@@ -219,6 +239,7 @@ export class SandboxIframe extends LitElement {
 		window.addEventListener("message", errorHandler);
 
 		this.appendChild(this.iframe);
+		this.unregisterPreviewFrame = registerPreviewFrame(this.iframe, "side-panel");
 	}
 
 	private loadViaSrcdoc(sandboxId: string, completeHtml: string): void {
@@ -244,6 +265,7 @@ export class SandboxIframe extends LitElement {
 		window.addEventListener("message", externalUrlHandler);
 
 		this.appendChild(this.iframe);
+		this.unregisterPreviewFrame = registerPreviewFrame(this.iframe, "side-panel");
 	}
 
 	/**
@@ -592,13 +614,11 @@ export class SandboxIframe extends LitElement {
 	// Intercept link clicks
 	document.addEventListener('click', function(e) {
 		const link = e.target.closest('a');
-		if (link && link.href) {
-			// Check if it's an external link (not javascript: or #hash)
-			if (link.href.startsWith('http://') || link.href.startsWith('https://')) {
-				e.preventDefault();
-				e.stopPropagation();
-				window.parent.postMessage({ type: 'open-external-url', url: link.href }, '*');
-			}
+		const href = link ? (${resolveWebUrl.toString()})(link.href, document.baseURI) : undefined;
+		if (href) {
+			e.preventDefault();
+			e.stopPropagation();
+			window.parent.postMessage({ type: 'open-external-url', url: href }, '*');
 		}
 	}, true);
 
