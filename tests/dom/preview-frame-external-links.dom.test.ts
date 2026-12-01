@@ -84,6 +84,10 @@ describe("preview frame external links", () => {
 		const base = "https://bobbit.invalid/session/";
 		expect(resolveWebUrl({ baseVal: "https://example.invalid/svg" }, base)).toBe("https://example.invalid/svg");
 		expect(resolveWebUrl({ baseVal: "relative.svg" }, base)).toBe("https://bobbit.invalid/session/relative.svg");
+		expect(resolveWebUrl("", base)).toBeUndefined();
+		expect(resolveWebUrl(" \t\n", base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: "" }, base)).toBeUndefined();
+		expect(resolveWebUrl({ baseVal: " \t\n" }, base)).toBeUndefined();
 		expect(resolveWebUrl({ baseVal: "javascript:void 0" }, base)).toBeUndefined();
 		expect(resolveWebUrl({ baseVal: 7 }, base)).toBeUndefined();
 

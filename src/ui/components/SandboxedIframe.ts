@@ -52,7 +52,7 @@ export function resolveWebUrl(url: unknown, baseUrl: string): string | undefined
 		: url && typeof url === "object" && typeof (url as { baseVal?: unknown }).baseVal === "string"
 			? (url as { baseVal: string }).baseVal
 			: undefined;
-	if (href === undefined) return undefined;
+	if (href === undefined || href.trim() === "") return undefined;
 	try {
 		const resolved = new URL(href, baseUrl);
 		return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.href : undefined;
