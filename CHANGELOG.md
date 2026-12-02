@@ -3,6 +3,14 @@
 Newest first. Each release appends a `## v<version>` section; the release
 workflow publishes that section as the GitHub release body.
 
+## v0.22.1
+
+Upgrading from v0.22.0. This release makes inline SVG previews safer and more consistent with HTML previews, with live theme support and secure external links.
+
+### ✨ New Features
+
+* 🖼️ **Safer, theme-aware SVG previews**: SVG files now render in sandboxed preview frames, follow live Bobbit theme changes, keep their source available, and only open validated HTTP(S) links in isolated tabs.
+
 ## v0.22.0
 
 Upgrading from v0.21.0. This release protects every gateway with authentication by default, including local-only installations, while preserving an explicit loopback-only escape hatch.
